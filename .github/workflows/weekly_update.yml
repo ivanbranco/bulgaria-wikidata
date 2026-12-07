@@ -9,6 +9,13 @@ on:
       region:
         description: 'Region key (es. plovdiv), più chiavi separate da virgola (plovdiv,varna) oppure all'
         default: 'all'
+      overpass:
+        description: 'Server Overpass da usare per primo (overpass.ch con il Secret OVERPASS_CH_KEY; dopo vengono sempre i server pubblici)'
+        type: choice
+        default: overpass.ch
+        options:
+          - overpass.ch
+          - public servers only
 
 # un solo aggiornamento alla volta (evita conflitti nei commit)
 concurrency:
@@ -39,6 +46,9 @@ jobs:
         run: python -u update.py --region "${{ github.event.inputs.region || 'all' }}" --max-minutes 300
         env:
           OVERPASS_URL: ${{ secrets.OVERPASS_URL }}
+          # esecuzione pianificata: inputs.overpass è vuoto -> overpass.ch
+          OVERPASS_CH_OVERPASS: ${{ (inputs.overpass || 'overpass.ch') == 'overpass.ch' && '1' || '0' }}
+          OVERPASS_CH_KEY: ${{ (inputs.overpass || 'overpass.ch') == 'overpass.ch' && secrets.OVERPASS_CH_KEY || '' }}
 
       - name: Commit and push
         # anche se lo script si interrompe, salva le regioni già completate

@@ -319,7 +319,8 @@
     "color": "#9D4EDD",
     "subgroups": {
       "Monuments": {
-        "Monument": ["Q4989906", "Q5003624", "Q1885014"],
+        "Monument": ["Q4989906", "Q1885014"],
+        "Memorial": ["Q5003624"],
         "War memorial": ["Q575759", "Q114124381", "Q129566086"],
         "Triumphal arch": ["Q200688"],
         "Commemorative plaque": ["Q721747"],

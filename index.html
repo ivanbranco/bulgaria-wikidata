@@ -88,6 +88,10 @@
         .logo-link { display: inline-block; width: 32px; height: 32px; transition: transform 0.2s; }
         .logo-link:hover { transform: scale(1.1); }
         .logo-link img { width: 100%; height: 100%; object-fit: contain; }
+        .osm-status { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .osm-status.yes { background: #e3f6ea; color: #1e7b45; }
+        .osm-status.no { background: #fdeaea; color: #b02a2a; }
+        .osm-hint { display: block; margin-top: 4px; font-size: 11px; color: #666; }
 
         /* MOBILE */
         @media (max-width: 768px) {
@@ -137,7 +141,7 @@
 <div id="main-container">
     <div id="sidebar">
         <div id="sidebar-content"></div>
-        <div id="sidebar-footer">Overview by: Michael Wild<br><a href="https://github.com/ivanbranco/bulgaria-wikidata" target="_blank" rel="noopener">Source on GitHub</a></div>
+        <div id="sidebar-footer">Overview by: Michael Wild<br>Fork by: ivanbranco<br><a href="https://github.com/ivanbranco/bulgaria-wikidata" target="_blank" rel="noopener">Source on GitHub</a></div>
     </div>
     <div id="map">
         <div id="map-placeholder">
@@ -495,11 +499,12 @@
 
             var lat = f.geometry.coordinates[1], lon = f.geometry.coordinates[0];
             var pop = `<div style="text-align:center"><b>${esc(p.name)}</b><br><small>${esc(p.wikidata)} · ${esc(p.subcategory || 'Other')}</small>
+            <br><span class="osm-status ${isD ? 'yes' : 'no'}">${isD ? 'Present in OSM' : 'Not present in OSM'}</span>
             <div class="logo-row"><a href="https://www.wikidata.org/wiki/${encodeURIComponent(p.wikidata)}" target="_blank" rel="noopener" class="logo-link" title="Wikidata"><img src="https://upload.wikimedia.org/wikipedia/commons/f/ff/Wikidata-logo.svg" alt="Wikidata"></a>`;
             var osmHref = p.osm_id ? `https://www.openstreetmap.org/${esc(p.osm_id)}` : `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
             var osmTitle = p.osm_id ? 'Open the linked OSM object' : 'Not linked yet: open this location in OSM';
             pop += `<a href="${osmHref}" target="_blank" rel="noopener" class="logo-link" title="${osmTitle}"><img src="https://upload.wikimedia.org/wikipedia/commons/b/b0/Openstreetmap_logo.svg" alt="OSM"></a>`;
-            pop += `</div></div>`;
+            pop += `</div><span class="osm-hint">OSM: ${p.osm_id ? 'open linked object' : 'show location'}</span></div>`;
 
             var color = isD ? '#2ecc71' : (groupColors[p.group] || OTHER_COLOR);
             L.circleMarker([lat, lon], {

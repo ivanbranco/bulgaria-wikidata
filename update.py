@@ -10,6 +10,7 @@ import csv
 import datetime
 import json
 import os
+import re
 import sys
 import time
 
@@ -36,6 +37,29 @@ OVERPASS_ENDPOINTS = [
 # Server privato opzionale (GitHub Secret OVERPASS_URL, indirizzo completo): viene provato per primo
 if os.environ.get("OVERPASS_URL"):
     OVERPASS_ENDPOINTS.insert(0, os.environ["OVERPASS_URL"].strip())
+
+
+# overpass.ch (https://overpass.ch/docs), come in ivanbranco/tree-osm-qa: chiave nel Secret OVERPASS_CH_KEY
+# (la sola chiave o l'indirizzo intero), usato per primo se OVERPASS_CH_OVERPASS=1. La chiave va nell'indirizzo
+# e nei log è sempre oscurata. Una richiesta alla volta, almeno 2,1 s tra due query (30/minuto). Se la chiave
+# viene rifiutata o la quota del mese è esaurita, per il resto dell'esecuzione si usano solo i server pubblici.
+def _env_key(name, pattern):
+    raw = os.environ.get(name, "").strip().strip("\"'")
+    m = re.search(pattern, raw)
+    return m.group(1) if m else (raw.split() or [""])[0]
+
+
+OC_KEY = _env_key("OVERPASS_CH_KEY", r"/v1/([^/?#\s]+)")
+OC_URL = f"https://api.overpass.ch/v1/{OC_KEY}/interpreter" if OC_KEY else None
+OC_INTERVAL = 2.1
+_oc_last = 0.0
+if OC_URL and os.environ.get("OVERPASS_CH_OVERPASS", "1") == "1":
+    OVERPASS_ENDPOINTS.insert(0, OC_URL)
+
+
+def hide_key(s):
+    s = str(s)
+    return s.replace(OC_KEY, "***") if OC_KEY else s
 
 OVERPASS_HEADERS = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"}
 OVERPASS_QUERY_TIMEOUT = 300      # secondi, lato server
@@ -123,14 +147,28 @@ def osm_data_age_days(data):
 def run_overpass(query, label):
     """Prova i server in ordine. Restituisce la prima risposta completa e aggiornata.
     Se tutti i server rispondono con dati vecchi, restituisce la più recente tra queste."""
+    global _oc_last
     best_stale, best_age = None, None
-    for url in OVERPASS_ENDPOINTS:
+    for url in list(OVERPASS_ENDPOINTS):
         host = url.split("/")[2]
         for attempt in range(2):
             try:
+                if url == OC_URL:
+                    wait = OC_INTERVAL - (time.time() - _oc_last)
+                    if wait > 0:
+                        time.sleep(wait)
                 r = requests.post(url, data={"data": query}, headers=OVERPASS_HEADERS,
                                   timeout=OVERPASS_QUERY_TIMEOUT + 30)
-                if r.status_code in (429, 504):
+                if url == OC_URL:
+                    _oc_last = time.time()
+                    quota = r.status_code == 429 and "quota" in r.text.lower()
+                    if r.status_code in (401, 403) or quota:
+                        warn(f"overpass.ch: chiave rifiutata o quota esaurita (HTTP {r.status_code}), "
+                             f"uso solo i server pubblici")
+                        if OC_URL in OVERPASS_ENDPOINTS:
+                            OVERPASS_ENDPOINTS.remove(OC_URL)
+                        break
+                if r.status_code in (429, 503, 504):
                     log(f"      [!] {host}: HTTP {r.status_code} ({label}), attendo 60s")
                     time.sleep(60)
                     continue
@@ -149,7 +187,7 @@ def run_overpass(query, label):
                 log(f"      -> OK da {host} ({len(data['elements'])} oggetti)")
                 return data
             except Exception as e:
-                log(f"      [!] {host}: errore ({label}, tentativo {attempt + 1}/2): {str(e)[:200]}")
+                log(f"      [!] {host}: errore ({label}, tentativo {attempt + 1}/2): {hide_key(e)[:200]}")
                 time.sleep(15)
     if best_stale is not None:
         warn(f"Nessun server Overpass aggiornato ({label}): uso dati vecchi di {best_age:.0f} giorni")
@@ -246,7 +284,7 @@ def get_wikidata_csv(qid, retries=3):
             r.raise_for_status()
             return r.text
         except Exception as e:
-            log(f"      [!] Wikidata errore (tentativo {attempt + 1}/{retries}): {str(e)[:200]}")
+            log(f"      [!] Wikidata errore (tentativo {attempt + 1}/{retries}): {hide_key(e)[:200]}")
             time.sleep(15)
     return None
 
